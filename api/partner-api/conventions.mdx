@@ -71,7 +71,8 @@ curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" \
 | `include_descendants` | `true` to widen each `tenant_ids` entry to its sub-tenants. |
 | `severity` | Comma-separated: `critical`, `high`, `medium`, `low`, `info`. |
 | `source_type` | Comma-separated: `endpoint`, `network`, `external`, `domain`. |
-| `root_cause_type` | `product`, `package`, `library`, `os`, `service`, `configuration`, `software`, `unknown`. |
+| `root_cause_type` | Comma-separated: `product`, `package`, `library`, `os`, `service`, `configuration`, `software`, `unknown`. Also an operating system: `windows`, `macos`, `linux`, `chromeos`; or `third_party` for every other root cause. |
+| `root_cause_origin` | Comma-separated: `embedded` for a library found inside an application, `native` for the affected software itself and every finding without an embedded copy. |
 | `patchability` | `patch_available`, `manual_only`, or `unknown`. |
 | `asset_id` | A single asset. Requires `tenant_ids`; see below. |
 
@@ -94,13 +95,14 @@ patchable critical CVEs on a single machine.
 
 ## Expansions
 
-Two endpoints accept `expand`. Expansions perform additional work, so request them only when the
+Some endpoints accept `expand`. Expansions perform additional work, so request them only when the
 extra detail is required.
 
 | Endpoint | Value | Effect |
 | --- | --- | --- |
 | `/vulnerabilities/cves`, `/vulnerabilities/root-causes` | `tenants` | Adds a `tenants` breakdown to each row: one entry per affected tenant, with its name, host, posture grade, endpoint count, affected asset count, and sample asset names. |
-| `/assets` | `cves` | Restricts the list to assets with at least one open finding, and attaches the full CVE detail for each. |
+| `/assets` | `cves` | Attaches the full CVE detail for each asset, without changing which assets are listed. An asset without CVEs has an empty `cves`. |
+| `/vulnerabilities/events`, `/exports/vulnerability-events`, `/vulnerabilities/cves/{cveId}/assets` | `evidence` | Adds the test evidence for each finding, such as the matched software, its version and install location, and the versions that fix it. If a tenant's evidence cannot be read, the request returns `503`. |
 
 ```bash
 curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" \
@@ -121,6 +123,15 @@ curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" \
   "https://ccnnnnnn.cyrisma.com/app/pulse/v1/partner/vulnerabilities/events?from=2026-07-01T00:00:00Z&to=2026-07-02T00:00:00Z"
 ```
 
+## Rate limits
+
+All API keys of an organization share one allowance of time for the reporting endpoints. Each call
+uses as much of it as it took to answer, so large reads use it up sooner than small ones. Unused
+time builds up for bursts.
+
+When the allowance is used up, calls return `429` with `rate_limited`. Call again after the number
+of seconds in the `Retry-After` header.
+
 ## Errors
 
 Errors use RFC 7807 `application/problem+json`.
@@ -130,4 +141,5 @@ Errors use RFC 7807 `application/problem+json`.
 | `400` | Invalid filter, window, or cursor. | Correct the request. Do not retry unchanged. |
 | `401` | Missing, expired, or invalid token. | Request a new access token. |
 | `403` | Wrong credential type, or a tenant outside the authorized scope. | Do not retry unchanged. |
+| `429` | The organization's API keys have used up their shared allowance. | Retry after the number of seconds in the `Retry-After` header. |
 | `503` | An upstream read is temporarily unavailable. | Retry with bounded backoff. |

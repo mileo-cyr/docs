@@ -86,10 +86,16 @@ curl -fsS \
 
 Request only the scopes an integration needs. Requesting a scope the key does not hold is rejected.
 
+To create, update, disable, or delete users, or reset their MFA, with an API key, the user who
+created the key must also have an administrator role at the time of the call.
+
 ## Tenant scope
 
 Every request is restricted to the organizations and instances the key is authorized for: the one it
 was created under, plus everything beneath it when the key applies to sub-organizations.
+
+A key that applies to sub-organizations also works on their own hosts. On a sub-organization's host,
+it only returns data for that sub-organization and everything beneath it.
 
 Narrow a request with `tenant_ids`, a comma-separated list of tenant identifiers. Add
 `include_descendants=true` to widen each identifier to that tenant and everything beneath it.

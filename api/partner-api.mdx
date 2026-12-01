@@ -57,11 +57,27 @@ restores every suspended tenant under the organization. The response lists the t
 in `changed_tenant_ids`. Both calls are safe to repeat.
 
 A trial tenant is what the Legacy Partner API called a consulting instance. Converting it to
-standard is one way. The tenant read returns the current value in `trial`.
+standard is one way. The tenant read returns the current value in `trial`. With an API key, only a
+reseller's key created on its root organization can convert a trial, and only for an organization
+directly below that root. Other API keys receive `403 trial_management_denied`.
 
 Posture grades run from `A+` to `F`, each with a score from 0 to 100, for overall risk,
 vulnerability, and secure baseline. The overall grade combines the other two. Data sensitivity and
 compliance grades are not available in the New Partner API.
+
+## Licenses and AI credits
+
+Resellers can set the Compliance licenses and AI credits of their customers, and read what was used
+each month. Use an API key created on your root organization. `tenantId` is a customer organization
+directly below that root.
+
+| Call | Purpose | Scope |
+| --- | --- | --- |
+| `PUT /ta/v1/msp/admin/tenants/{tenantId}/license-grants` | Set the number of licenses of one tier. | `pulse.write` |
+| `PUT /ta/v1/msp/admin/tenants/{tenantId}/allowance-grants` | Set the monthly AI credits. | `pulse.write` |
+| `GET /ta/v1/msp/admin/tenants/{tenantId}/usage-report` | Read one month's license use and AI credits. | `pulse.read` |
+
+Both `PUT` calls set the new total, not the change.
 
 ## Reporting model
 
