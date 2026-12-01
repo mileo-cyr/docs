@@ -23,7 +23,7 @@
           "Auth"
         ],
         "summary": "Exchange an API key for an access token",
-        "description": "Exchanges an API key for a bearer token, valid for one hour by default. The token is for the\nAPI key's own tenant, and gives access to that tenant and every tenant beneath it.\n\n* **401** (no body): the client id or secret is missing or wrong, or the key has been revoked.\n* **403** `tenant_context_denied`: the tenant is not active (for example suspended), or the key has no access left.\n* **403** `scope_denied`: `requested_scopes` asks for a scope the key does not hold.",
+        "description": "Exchanges an API key for a bearer token, valid for one hour by default. The token is for the\nAPI key's own tenant, and gives access to that tenant and every tenant beneath it.\n\n* **401** (no body): the client id or secret is missing or wrong, or the key has been revoked.\n* **403** `tenant_context_denied`: the tenant is not active (for example suspended), or the key has no access left.\n* **403** `trial_expired`: the tenant's trial, or the trial of a tenant above it, has ended.\n* **403** `scope_denied`: `requested_scopes` asks for a scope the key does not hold.",
         "operationId": "CreateMachineClientTokenV1",
         "requestBody": {
           "content": {
@@ -58,7 +58,7 @@
           "MSP Administration"
         ],
         "summary": "Get a tenant",
-        "description": "Returns the full details of one tenant. Needs `pulse.read`.\n\n* **401** (no body): missing or invalid token, no `pulse.read`, or the tenant is outside your hierarchy.",
+        "description": "Returns the full details of one tenant. Needs `pulse.read`.\n\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.read`.\n* **403** `tenant_outside_scope`: the tenant is outside your hierarchy.",
         "operationId": "GetMspAdminTenantV1",
         "parameters": [
           {
@@ -110,7 +110,7 @@
           "MSP Administration"
         ],
         "summary": "Update a tenant's details",
-        "description": "Changes a tenant's details and returns the updated tenant. Send only the fields to change.\nNeeds `pulse.write`.\n\n* **400**: a validation problem naming the first invalid field.\n* **401** (no body): missing or invalid token, no `pulse.write`, or the tenant is outside your hierarchy.",
+        "description": "Changes a tenant's details and returns the updated tenant. Send only the fields to change.\nNeeds `pulse.write`.\n\n* **400**: a validation problem naming the first invalid field.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: the tenant is outside your hierarchy.\n* **403** `trial_management_denied`: the request ends or moves the tenant's trial and you are not allowed to manage trials, or it is your own tenant. An API key on a reseller's root organization may still end the trial (`trial: false`) of an organization directly below that root; it cannot move a trial's end.",
         "operationId": "UpdateMspAdminTenantV1",
         "parameters": [
           {
@@ -168,13 +168,249 @@
         }
       }
     },
+    "/v1/msp/admin/tenants/{tenantId}/license-grants": {
+      "put": {
+        "tags": [
+          "MSP Administration"
+        ],
+        "summary": "Set how many licenses of one tier an organization has",
+        "description": "For resellers: sets how many licenses of one product and tier a customer organization has.\nUse a reseller's API key created on its root organization, with `pulse.write`.\n`tenantId` must be an organization directly below that root.\n`quantity` is the new total, not the change; 0 removes the grant. The organization's administrators then give the\nlicenses to tenants at or below it. Compliance is product `vciso`, with tiers `base` and `pro`.\n\n* **400** `license_tier_invalid`: unknown product, or a tier the product does not sell.\n* **400** `license_quantity_invalid`: quantity missing or below 0.\n* **403** `license_manager_required`: the caller is not a reseller's API key created on its root organization, or `tenantId` is not an organization directly below that root.\n* **409** `license_grant_requires_organization`: the target is not an organization and has no grant of this tier yet.\n* **409** `license_grant_below_assigned`: the quantity is below the seats in use.",
+        "operationId": "SetMspLicenseGrantV1",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseGrantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/msp/admin/tenants/{tenantId}/usage-report": {
+      "get": {
+        "tags": [
+          "MSP Administration"
+        ],
+        "summary": "Report an organization's licenses and AI credits for one month",
+        "description": "For resellers: reports a customer organization's licenses and AI credits for one month.\nUse a reseller's API key created on its root organization, with `pulse.read`.\n`tenantId` must be an organization directly below that root.\nFor each product and tier the organization\nsells licenses from, the most licenses that were active at any moment on each day of the\nmonth (UTC), and the most on any of those days. A license counts from when it is given to\na tenant until its removal starts. Licenses the organization's tenants take from another\norganization's seats are not included. Days run from the 1st to the month's last day, or\nto today for the current month; seats were tracked from the day this report was released,\nso earlier days show 0.\n\nAlso the AI credits charged to the organization's monthly grant that month. Usage that is not\ncharged does not count.\n\n* **400** `usage_month_invalid`: month is not `YYYY-MM`, or is after the current month.\n* **403** `license_manager_required`: the caller is not a reseller's API key created on its root organization, or `tenantId` is not an organization directly below that root.",
+        "operationId": "GetMspUsageReportV1",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/msp/admin/tenants/{tenantId}/allowance-grants": {
+      "put": {
+        "tags": [
+          "MSP Administration"
+        ],
+        "summary": "Set an organization's monthly AI credits",
+        "description": "For resellers: sets how many credits of a resource (`ai_credits`) a customer organization gets\neach calendar month. Use a reseller's API key created on its root organization, with `pulse.write`.\n`tenantId` must be an organization directly below that root.\n`monthly_quantity` is the new total, not the change. A month starts at 00:00 UTC on\nthe 1st and unused credits do not carry over. 0 removes the grant and its tenant caps. A\nnew grant starts shared as one pool. Outside custom sharing, a quantity below the caps\nkept from custom sharing removes those caps.\n\n* **400** `allowance_resource_invalid`: unknown resource.\n* **400** `allowance_quantity_invalid`: monthly_quantity missing or below 0.\n* **403** `license_manager_required`: the caller is not a reseller's API key created on its root organization, or `tenantId` is not an organization directly below that root.\n* **409** `allowance_grant_requires_organization`: the target is not an organization.\n* **409** `allowance_grant_below_allocated`: in custom sharing, the quantity is below the caps given to its tenants.",
+        "operationId": "SetMspAllowanceGrantV1",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowanceGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowanceGrantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/msp/admin/tenants/{tenantId}/auth-policy": {
       "get": {
         "tags": [
           "MSP Administration"
         ],
         "summary": "Get a tenant's authentication policy",
-        "description": "Returns how users of a tenant sign in: MFA requirement, allowed MFA methods and SSO.\n**Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an admin role.\n\n* **401** `invalid_credentials`: missing, invalid or outdated token.\n* **403** `tenant_context_denied`: an API-key token, no admin role or `pulse.write`, or the tenant is outside your hierarchy.\n* **404** `tenant_context_not_found`: the tenant has no policy.",
+        "description": "Returns how users of a tenant sign in: MFA requirement, allowed MFA methods and SSO.\n**Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an administrator role on the tenant.\n\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: an API-key token, no administrator role or `pulse.write`, or the tenant is outside your hierarchy.\n* **404** `tenant_context_not_found`: the tenant has no policy.",
         "operationId": "GetMspAdminTenantAuthPolicyV1",
         "parameters": [
           {
@@ -226,7 +462,7 @@
           "MSP Administration"
         ],
         "summary": "Set a tenant's authentication policy",
-        "description": "Replaces a tenant's sign-in policy. It applies to that tenant only, not the tenants beneath it.\n**Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an admin role.\n\n* **400** `auth_request_invalid`: an invalid `mfa_requirement`, `allowed_mfa_methods` or `expected_version`.\n* **401** `invalid_credentials`: missing, invalid or outdated token.\n* **403** `tenant_context_denied`: an API-key token, no admin role or `pulse.write`, or the tenant is outside your hierarchy.\n* **404** `tenant_context_not_found`: the tenant has no policy.\n* **409** `policy_version_conflict`: the policy changed since you read it. Read it again and retry.\n* **409** `require_sso_needs_sso_session`: turning on `require_sso` needs you to be signed in to this tenant with SSO.",
+        "description": "Replaces a tenant's sign-in policy. It applies to that tenant only, not the tenants beneath it.\n**Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an administrator role on the tenant.\n\n* **400** `auth_request_invalid`: an invalid `mfa_requirement`, `allowed_mfa_methods` or `expected_version`.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: an API-key token, no administrator role or `pulse.write`, or the tenant is outside your hierarchy.\n* **404** `tenant_context_not_found`: the tenant has no policy.\n* **409** `policy_version_conflict`: the policy changed since you read it. Read it again and retry.\n* **409** `require_sso_needs_break_glass`: turning on `require_sso` needs at least one break-glass user on this tenant.\n* **409** `require_sso_needs_sso_session`: turning on `require_sso` needs you to be signed in to this tenant with SSO.",
         "operationId": "UpdateMspAdminTenantAuthPolicyV1",
         "parameters": [
           {
@@ -300,11 +536,21 @@
           "MSP Administration"
         ],
         "summary": "List countries",
-        "description": "Lists every country, ordered by name. Send a country's `id` as `country_id`. Needs `pulse.read`; returns 401 (no body) otherwise.",
+        "description": "Lists every country, ordered by name. Send a country's `id` as `country_id`. Needs `pulse.read`. Returns 401 (no body) for a missing, invalid or agent token, a disabled account or an ended session, 403 `stale_user_version` when your own access changed after the token was issued (renew it and retry), and 403 `missing_required_scope` or `tenant_context_invalid` when it is refused.",
         "operationId": "ListMspAdminCountriesV1",
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -335,11 +581,21 @@
           "MSP Administration"
         ],
         "summary": "List industries",
-        "description": "Lists the industries a tenant can have. Send an industry's `id` as `industry_id`. Needs `pulse.read`; returns 401 (no body) otherwise.",
+        "description": "Lists the industries a tenant can have. Send an industry's `id` as `industry_id`. Needs `pulse.read`. Returns 401 (no body) for a missing, invalid or agent token, a disabled account or an ended session, 403 `stale_user_version` when your own access changed after the token was issued (renew it and retry), and 403 `missing_required_scope` or `tenant_context_invalid` when it is refused.",
         "operationId": "ListMspAdminIndustriesV1",
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -370,11 +626,21 @@
           "MSP Administration"
         ],
         "summary": "List currencies",
-        "description": "Lists the currencies prices can be shown in, ordered by code. Send a currency's `code` as `display_currency_code`. Needs `pulse.read`; returns 401 (no body) otherwise.",
+        "description": "Lists the currencies prices can be shown in, ordered by code. Send a currency's `code` as `display_currency_code`. Needs `pulse.read`. Returns 401 (no body) for a missing, invalid or agent token, a disabled account or an ended session, 403 `stale_user_version` when your own access changed after the token was issued (renew it and retry), and 403 `missing_required_scope` or `tenant_context_invalid` when it is refused.",
         "operationId": "ListMspAdminCurrenciesV1",
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -405,11 +671,21 @@
           "MSP Administration"
         ],
         "summary": "List tenant types",
-        "description": "Lists the tenant types. Send a type's `id` as `tenant_type_id` when you provision a tenant. Needs `pulse.read`; returns 401 (no body) otherwise.",
+        "description": "Lists the tenant types. Send a type's `id` as `tenant_type_id` when you provision a tenant. Needs `pulse.read`. Returns 401 (no body) for a missing, invalid or agent token, a disabled account or an ended session, 403 `stale_user_version` when your own access changed after the token was issued (renew it and retry), and 403 `missing_required_scope` or `tenant_context_invalid` when it is refused.",
         "operationId": "ListMspAdminTenantTypesV1",
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -440,7 +716,7 @@
           "MSP Administration"
         ],
         "summary": "Provision a tenant",
-        "description": "Creates a tenant and queues the job that deploys it. The tenant starts in status\n`provisioning` and becomes `active` when the job reaches `deployed`. Needs `pulse.write`.\n\nSend an `Idempotency-Key` header (or `idempotency_key` in the body) so a retry after a\ntimeout returns the original result instead of creating a second tenant.\n\n* **400**: `invalid_provisioning_request` when `name` or `parent_tenant_id` is missing, or a validation problem naming the field.\n* **401** (no body): missing or invalid token, no `pulse.write`, or `parent_tenant_id` is outside your hierarchy.\n* **409**: no hosting capacity is available right now; try again later.",
+        "description": "Creates a tenant and queues the job that deploys it. The tenant starts in status\n`provisioning` and becomes `active` when the job reaches `deployed`. Needs `pulse.write`.\n\nSend an `Idempotency-Key` header (or `idempotency_key` in the body) so a retry after a\ntimeout returns the original result instead of creating a second tenant.\n\n* **400**: `invalid_provisioning_request` when `name` or `parent_tenant_id` is missing, or a validation problem naming the field.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: `parent_tenant_id` is outside your hierarchy.\n* **403** `trial_management_denied`: `trial` is `true` and you are not allowed to create trials. An API key on a reseller's root organization is the exception for an organization it creates directly below that root: it may send `trial: true` and gets a trial of the default length, but sending `trial_days` as well returns this 403. Without `trial: true` that organization is a paying customer.\n* **409**: no hosting capacity is available right now; try again later.",
         "operationId": "CreateMspTenantProvisioningV1",
         "requestBody": {
           "content": {
@@ -455,6 +731,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -492,7 +778,7 @@
           "MSP Administration"
         ],
         "summary": "Get a provisioning job's status",
-        "description": "Returns the current state of a create or decommission job. Poll it until `status` is\n`deployed`, `decommissioned` or `failed`. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, no `pulse.write`, or the job's tenant is outside your hierarchy.\n* **404** (no body): no job has this id.",
+        "description": "Returns the current state of a create or decommission job. Poll it until `status` is\n`deployed`, `decommissioned` or `failed`. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: the job's tenant is outside your hierarchy, or you are not an administrator there.\n* **404** (no body): no job has this id.",
         "operationId": "GetMspTenantProvisioningJobV1",
         "parameters": [
           {
@@ -509,6 +795,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -546,7 +842,7 @@
           "MSP Administration"
         ],
         "summary": "Decommission a tenant",
-        "description": "Queues the removal of a tenant. The tenant is disabled at once, and becomes `deleted` when\nthe job reaches `decommissioned`; poll **Get a provisioning job's status** with `job_id`.\nNeeds `pulse.write`. The request body is required: send `{}` if you have nothing to put in it.\n\nEvery tenant beneath this one must be suspended, disabled or deleted first. If a\ndecommission is already in progress for the tenant, that job is returned instead of a new one.\nAn `Idempotency-Key` header, when sent, takes precedence over `idempotency_key` in the body.\n\n* **400**: `tenant: [\"has_active_tenants\"]` while a tenant beneath it is still active or provisioning.\n* **401** (no body): missing or invalid token, no `pulse.write`, or the tenant is outside your hierarchy.",
+        "description": "Queues the removal of a tenant. The tenant is disabled at once, and becomes `deleted` when\nthe job reaches `decommissioned`; poll **Get a provisioning job's status** with `job_id`.\nNeeds `pulse.write`. The request body is required: send `{}` if you have nothing to put in it.\n\nEvery tenant beneath this one must be suspended, disabled or deleted first. If a\ndecommission is already in progress for the tenant, that job is returned instead of a new one.\nAn `Idempotency-Key` header, when sent, takes precedence over `idempotency_key` in the body.\n\n* **400**: `tenant: [\"has_active_tenants\"]` while a tenant beneath it is still active or provisioning.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: the tenant is outside your hierarchy.",
         "operationId": "DecommissionMspTenantV1",
         "parameters": [
           {
@@ -573,6 +869,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -610,7 +916,7 @@
           "MSP Administration"
         ],
         "summary": "Suspend a tenant",
-        "description": "Suspends an active tenant: its users and API keys can no longer get new tokens until it is\nreactivated. Takes effect immediately. Set `include_descendants` to suspend every active\ntenant beneath it too. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, no `pulse.write`, the tenant is outside your hierarchy, or it is your own tenant.\n* **409** `tenant_not_active`: the tenant is neither active nor already suspended (for example it is still provisioning).",
+        "description": "Suspends an active tenant: its users and API keys can no longer get new tokens until it is\nreactivated. Takes effect immediately. Set `include_descendants` to suspend every active\ntenant beneath it too. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: the tenant is outside your hierarchy.\n* **403** `own_tenant_not_allowed`: it is your own tenant.\n* **409** `tenant_not_active`: the tenant is neither active nor already suspended (for example it is still provisioning).",
         "operationId": "SuspendMspTenantV1",
         "parameters": [
           {
@@ -643,6 +949,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -690,7 +1006,7 @@
           "MSP Administration"
         ],
         "summary": "Reactivate a suspended tenant",
-        "description": "Reactivates a suspended tenant. Takes effect immediately. Set `include_descendants` to\nreactivate every suspended tenant beneath it too. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, no `pulse.write`, the tenant is outside your hierarchy, or it is your own tenant.\n* **409** `tenant_not_suspended`: the tenant is neither suspended nor already active.",
+        "description": "Reactivates a suspended tenant. Takes effect immediately. Set `include_descendants` to\nreactivate every suspended tenant beneath it too. Needs `pulse.write`.\n\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: the tenant is outside your hierarchy.\n* **403** `own_tenant_not_allowed`: it is your own tenant.\n* **409** `tenant_not_suspended`: the tenant is neither suspended nor already active.",
         "operationId": "ReactivateMspTenantV1",
         "parameters": [
           {
@@ -723,6 +1039,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -770,7 +1096,7 @@
           "MSP Administration"
         ],
         "summary": "List technicians who can be assigned to a tenant",
-        "description": "Lists the users who can be assigned as technician to a tenant you are about to provision:\nenabled users with write access to `parent_tenant_id` that also covers the tenants beneath it.\nNeeds `pulse.write`.\n\n* **400**: `parent_tenant_id: [\"required\"]` when it is missing.\n* **401** (no body): missing or invalid token, no `pulse.write`, or `parent_tenant_id` is outside your hierarchy.",
+        "description": "Lists the users who can be assigned as technician to a tenant you are about to provision:\nenabled users with write access to `parent_tenant_id` that also covers the tenants beneath it. Needs `pulse.write`. A signed-in user also needs an administrator role on the tenant.\n\n* **400**: `parent_tenant_id: [\"required\"]` when it is missing.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.write`.\n* **403** `tenant_outside_scope`: `parent_tenant_id` is outside your hierarchy.",
         "operationId": "ListEligibleTechniciansV1",
         "parameters": [
           {
@@ -786,6 +1112,16 @@
         "responses": {
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -823,7 +1159,7 @@
           "MSP Administration"
         ],
         "summary": "List tenants",
-        "description": "Lists a tenant and every tenant beneath it, ordered by name. Needs `pulse.read`.\n\nTo read every tenant, request `?page_size=100&page=1`, then the same with `page` set to the\nresponse's `next_page`, until `next_page` is null.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`. An unknown `kind` or `status` returns `kind: [\"unsupported\"]` or `status: [\"unsupported\"]`.\n* **401** (no body): missing or invalid token, no `pulse.read`, or `root_tenant_id` is outside your hierarchy.",
+        "description": "Lists a tenant and every tenant beneath it, ordered by name. Needs `pulse.read`.\nA signed-in user also needs an administrator role on the tenant.\n\nTo read every tenant, request `?page_size=100&page=1`, then the same with `page` set to the\nresponse's `next_page`, until `next_page` is null.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`. An unknown `kind`, `status` or `trial_status` returns `kind: [\"unsupported\"]`, `status: [\"unsupported\"]` or `trial_status: [\"unsupported\"]`.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.read`.\n* **403** `tenant_outside_scope`: `root_tenant_id` is outside your hierarchy.",
         "operationId": "ListMspAdminTenantsV1",
         "parameters": [
           {
@@ -855,6 +1191,14 @@
             "name": "status",
             "in": "query",
             "description": "Only tenants in this state: `active` | `provisioning` | `suspended` | `disabled` | `deleted`. When omitted, every state is included, deleted tenants too.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trial_status",
+            "in": "query",
+            "description": "Only tenants with this `trial_status`: `customer` | `trial` | `trial_expired`.",
             "schema": {
               "type": "string"
             }
@@ -936,7 +1280,7 @@
           "MSP Administration"
         ],
         "summary": "List technicians",
-        "description": "Lists the users who can be assigned as technician to an existing tenant: enabled users with\nwrite access to the tenant, either on the tenant itself or inherited from a tenant above it.\nOrdered by name. Needs `pulse.read`.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`.\n* **401** (no body): missing or invalid token, no `pulse.read`, or `tenant_id` is outside your hierarchy.",
+        "description": "Lists the users who can be assigned as technician to an existing tenant: enabled users with\nwrite access to the tenant, either on the tenant itself or inherited from a tenant above it. Ordered by name. Needs `pulse.read`.\nA signed-in user also needs an administrator role on the tenant.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.read`.\n* **403** `tenant_outside_scope`: `tenant_id` is outside your hierarchy.",
         "operationId": "ListMspAdminTechniciansV1",
         "parameters": [
           {
@@ -952,7 +1296,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Matches technicians whose first name, last name or email contains this text, ignoring case.",
+            "description": "Matches technicians whose first name, last name, full name (first and last name) or email contains this text, ignoring case and extra spaces.",
             "schema": {
               "type": "string"
             }
@@ -1034,7 +1378,7 @@
           "MSP Administration"
         ],
         "summary": "List users",
-        "description": "Lists the users with access to a tenant or any tenant beneath it, ordered by email unless\n`sort` is given. A user with access to several tenants appears once per tenant. Needs `pulse.read`.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`. An unknown `status` or `sort` returns `[\"unsupported\"]` under that name.\n* **401** (no body): missing or invalid token, no `pulse.read`, or `tenant_id` is outside your hierarchy.",
+        "description": "Lists the users with access to a tenant or any tenant beneath it, ordered by email unless\n`sort` is given. A user with access to several tenants appears once per tenant. Needs `pulse.read`.\nA signed-in user also needs an administrator role on the tenant.\n\n* **400**: `page` must be 1–100000, `page_size` 1–100 and `search` at most 100 characters; otherwise 400 with `paging: [\"invalid\"]`. An unknown `status` or `sort` returns `[\"unsupported\"]` under that name.\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.read`.\n* **403** `tenant_outside_scope`: `tenant_id` is outside your hierarchy.",
         "operationId": "ListMspAdminUsersV1",
         "parameters": [
           {
@@ -1049,7 +1393,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Matches users whose email, first name, last name or tenant name contains this text, ignoring case.",
+            "description": "Matches users whose email, first name, last name, full name (first and last name) or tenant name contains this text, ignoring case and extra spaces.",
             "schema": {
               "type": "string"
             }
@@ -1117,6 +1461,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -1125,7 +1489,7 @@
           "MSP Administration"
         ],
         "summary": "Create a user",
-        "description": "Creates a user and assigns role with access to assigned tenant. To create a user, `pulse.write` and an admin role are required. Returns 201 with the new user.\n\n* **400**: a validation problem naming the field, or `password_rejected` / `email_rejected` when the password or email is not accepted.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or an API-key token.\n* **403** `tenant_context_denied`: no admin role or `pulse.write`, or `tenant_id` is outside your hierarchy.\n* **404** `tenant_context_not_found`: `tenant_id` does not exist.\n* **409** `email_taken`: another user already has this email.\n* **502** `legacy_provisioning_failed`: the tenant's own server could not create the user; try again later.",
+        "description": "Creates a user and gives them a role on one tenant. Returns 201 with the new user.\nA signed-in user needs an administrator role on every tenant involved, and `pulse.write`. An API\nkey needs `pulse.write`, and the user who created the key needs an administrator role at the time\nof the call.\n\n* **400**: a validation problem naming the field, `password_rejected` / `email_rejected` when the password or email is not accepted, or `msp_role_needs_child_tenants`.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: the access above is missing, or `tenant_id` is outside your hierarchy.\n* **403** `module_unauthorized`: `modules` names a module you do not administer.\n* **404** `tenant_context_not_found`: `tenant_id` does not exist.\n* **409** `email_taken`: another user already has this email.\n* **502** `legacy_provisioning_failed`: the tenant's own server could not create the user; try again later.",
         "operationId": "CreateMspAdminUserV1",
         "requestBody": {
           "content": {
@@ -1167,7 +1531,7 @@
           "MSP Administration"
         ],
         "summary": "Get a user",
-        "description": "Returns one user and their first access grant within `tenant_id` and the tenants beneath it.\nNeeds `pulse.read`.\n\n* **401** (no body): missing or invalid token, no `pulse.read`, or `tenant_id` is outside your hierarchy.\n* **404** (no body): the user has no access within that part of the hierarchy.",
+        "description": "Returns one user and their first access grant within `tenant_id` and the tenants beneath it.\nNeeds `pulse.read`. A signed-in user also needs an administrator role on the tenant.\n\n* **401** (no body): missing or invalid token, an agent token, a disabled account, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_invalid`: the token is out of date, for example the user lost access or the tenant was suspended after it was issued.\n* **403** `missing_required_scope` for a signed-in user also means their role on the tenant does not allow the call: changes need an administrator role.\n* **403** `missing_required_scope`: no `pulse.read`.\n* **403** `tenant_outside_scope`: `tenant_id` is outside your hierarchy.\n* **404** (no body): the user has no access within that part of the hierarchy, or was deleted.",
         "operationId": "GetMspAdminUserV1",
         "parameters": [
           {
@@ -1203,6 +1567,26 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -1211,7 +1595,7 @@
           "MSP Administration"
         ],
         "summary": "Update a user",
-        "description": "Changes a user's name, email, password, role, tenant or whether they can sign in, and returns\nthe updated user. **Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an admin role.\n\n* **400**: a validation problem naming the field, or `password_rejected` / `email_rejected`.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or an API-key token.\n* **403** `tenant_context_denied`: no admin role or `pulse.write`, or a tenant involved is outside your hierarchy.\n* **404**: the user does not exist, or `tenant_id` does not exist (`tenant_context_not_found`).\n* **409** `email_taken`: another user already has this email.\n* **409** `last_admin_required`: the change would leave a tenant without an administrator.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
+        "description": "Changes a user's name, email, password, role, tenant or whether they can sign in, and returns\nthe updated user. A signed-in user needs an administrator role on every tenant involved, and `pulse.write`. An API\nkey needs `pulse.write`, and the user who created the key needs an administrator role at the time\nof the call.\n\n* **400**: a validation problem naming the field, `password_rejected` / `email_rejected`, `msp_role_needs_child_tenants`, or `modules_required` when the user would hold no module.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: the access above is missing, or a tenant involved is outside your hierarchy.\n* **403** `module_unauthorized`: `modules` names a module you do not administer.\n* **404**: the user does not exist or was deleted, or `tenant_id` does not exist (`tenant_context_not_found`).\n* **409** `email_taken`: another user already has this email.\n* **409** `last_admin_required`: the change would leave a tenant without an administrator.\n* **409** `module_admin_required`: the change would leave a tenant without an administrator holding one of the modules the user loses.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
         "operationId": "UpdateMspAdminUserV1",
         "parameters": [
           {
@@ -1263,8 +1647,35 @@
           "MSP Administration"
         ],
         "summary": "Disable a user",
-        "description": "Disables a user: they lose access to every tenant and can no longer sign in. The user is not\ndeleted. Returns 204. **Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an admin role.\n\n* **401** `invalid_credentials`: missing, invalid or outdated token, or an API-key token.\n* **403** `tenant_context_denied`: no admin role or `pulse.write`, or the user has access to a tenant outside your hierarchy.\n* **404** `tenant_context_not_found`: the user does not exist or is already disabled.\n* **409** `last_admin_required`: the user is the last administrator of a tenant.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
+        "description": "Disables a user: they lose access to every tenant and can no longer sign in. The user is not\ndeleted and can be re-enabled through **Update a user**; **Delete a user** removes them for good.\nReturns 204. A signed-in user needs an administrator role on every tenant involved, and `pulse.write`. An API\nkey needs `pulse.write`, and the user who created the key needs an administrator role at the time\nof the call.\n\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: the access above is missing, or the user has access to a tenant outside your hierarchy.\n* **404** `tenant_context_not_found`: the user does not exist, is already disabled or was deleted.\n* **409** `last_admin_required`: the user is the last administrator of a tenant.\n* **409** `module_admin_required`: the user is the last administrator of a tenant holding one of their modules.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
         "operationId": "DisableMspAdminUserV1",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The user: a `user_id` from **List users** (`GET /v1/msp/admin/users`).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/v1/msp/admin/users/{userId}/delete": {
+      "post": {
+        "tags": [
+          "MSP Administration"
+        ],
+        "summary": "Delete a user",
+        "description": "Deletes a user, enabled or disabled: they lose access to every tenant, can no longer sign in,\nand no longer appear in the user list, export or detail. A deleted user cannot be edited or\nre-enabled. Their email is freed and their SSO links are removed, so the same person can be\ncreated again as a new user; with SSO group mapping their next sign-in creates them again, so\nremove them in the identity provider too. Returns 204. A signed-in user needs an administrator role on every tenant involved, and `pulse.write`. An API\nkey needs `pulse.write`, and the user who created the key needs an administrator role at the time\nof the call.\n\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: the access above is missing, or the user has access, enabled or disabled, to a tenant outside your hierarchy.\n* **404** `tenant_context_not_found`: the user does not exist or is already deleted.\n* **409** `cannot_delete_self`: the user is you. Another administrator has to delete you.\n* **409** `last_admin_required`: the user is the last administrator of a tenant.\n* **409** `module_admin_required`: the user is the last administrator of a tenant holding one of their modules.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
+        "operationId": "DeleteMspAdminUserV1",
         "parameters": [
           {
             "name": "userId",
@@ -1290,7 +1701,7 @@
           "MSP Administration"
         ],
         "summary": "Reset a user's multi-factor enrollment",
-        "description": "Removes all of a user's MFA methods and recovery codes, for example after they lose their\nphone. Returns 204. **Needs a signed-in user's token.** API-key tokens from `POST /v1/auth/client-token` are rejected. The user needs `pulse.write` and an admin role.\n\n* **400** `auth_request_invalid`: `reason` is missing or longer than 160 characters.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or an API-key token.\n* **403** `tenant_context_denied`: no admin role or `pulse.write`, or the user has access to a tenant outside your hierarchy.\n* **404** `tenant_context_not_found`: the user does not exist or is disabled.\n* **409** `last_admin_required`: the user is the only administrator of a tenant.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
+        "description": "Removes all of a user's MFA methods and recovery codes, for example after they lose their\nphone. Returns 204. A signed-in user needs an administrator role on every tenant involved, and `pulse.write`. An API\nkey needs `pulse.write`, and the user who created the key needs an administrator role at the time\nof the call.\n\n* **400** `auth_request_invalid`: `reason` is missing or longer than 160 characters.\n* **401** `invalid_credentials`: missing, invalid or outdated token, or a session ended by a password or MFA reset.\n* **403** `stale_user_version`: your own access changed after the token was issued. Renew the token and retry.\n* **403** `tenant_context_denied`: the access above is missing, or the user has access to a tenant outside your hierarchy.\n* **404** `tenant_context_not_found`: the user does not exist, is disabled or was deleted.\n* **409** `last_admin_required`: the user is the only administrator of a tenant.\n* **409** `mfa_state_changed`: the user was changed at the same time; retry.",
         "operationId": "ResetMspAdminUserMfaV1",
         "parameters": [
           {
@@ -1327,7 +1738,7 @@
           "MSP Administration"
         ],
         "summary": "List assignable user roles",
-        "description": "Lists the roles you can give a user. Send a role's `key` as `role` when you create or update\na user. Needs `pulse.read`; returns 401 (no body) otherwise.",
+        "description": "Lists the roles you can give a user. Send a role's `key` as `role` when you create or update\na user. A signed-in user also needs an administrator role on the tenant. Needs `pulse.read`. Returns 401 (no body) for a missing, invalid or agent token, a disabled account or an ended session, 403 `stale_user_version` when your own access changed after the token was issued (renew it and retry), and 403 `missing_required_scope` or `tenant_context_invalid` when it is refused.",
         "operationId": "ListMspAdminUserRolesV1",
         "responses": {
           "200": {
@@ -1342,6 +1753,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -1349,6 +1780,91 @@
   },
   "components": {
     "schemas": {
+      "AllowanceGrantRequest": {
+        "required": [
+          "resource",
+          "monthly_quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "monthly_quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AllowanceGrantResponse": {
+        "required": [
+          "tenant_id",
+          "resource",
+          "monthly_quantity",
+          "share_mode",
+          "resets_at",
+          "recipients",
+          "allocated",
+          "used"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "monthly_quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "share_mode": {
+            "type": "string"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date"
+          },
+          "recipients": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "allocated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "used": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AuthProblemDetails": {
         "required": [
           "status",
@@ -1403,6 +1919,16 @@
             ],
             "description": "How long to wait before retrying. Only present on some sign-in errors.",
             "format": "int32"
+          },
+          "allowed_mfa_methods": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CanonicalMfaType"
+            },
+            "description": "The second factors the target tenant accepts. Only present on `step_up_required` from `/v1/auth/context-token`."
           }
         },
         "description": "An error from the user, sign-in policy and token endpoints. Branch on `code`, not on the text."
@@ -1440,7 +1966,7 @@
             "items": {
               "$ref": "#/components/schemas/EligibleTechnicianResponse"
             },
-            "description": "Every eligible technician, sorted by name. The list is not paged."
+            "description": "Every eligible technician, sorted by name. The list is not paged, and is empty when nobody is eligible."
           }
         }
       },
@@ -1523,6 +2049,84 @@
           }
         },
         "description": "A 400 validation error. `errors` maps each invalid field to error codes, for example\n`{\"industry_id\": [\"unsupported\"]}`. Each request schema lists the codes its fields can return."
+      },
+      "LicenseGrantRequest": {
+        "required": [
+          "product",
+          "tier",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "LicenseGrantResponse": {
+        "required": [
+          "tenant_id",
+          "product",
+          "tier",
+          "quantity",
+          "assigned",
+          "removing"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "removing": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "MachineClientTokenRequest": {
         "required": [
@@ -1722,6 +2326,10 @@
           "assigned_technician_email",
           "provisioning_status",
           "instance_path",
+          "trial_status",
+          "trial_ends_at",
+          "trial_days_remaining",
+          "created_by_name",
           "created_at",
           "updated_at"
         ],
@@ -1837,6 +2445,35 @@
             "type": "string",
             "description": "The tenant names from the top of the list (`root_tenant_id`, or your own tenant) down to this tenant, joined with `/`."
           },
+          "trial_status": {
+            "type": "string",
+            "description": "Whether the tenant is a paying customer or on trial: `customer` | `trial` | `trial_expired`.\nA tenant beneath a trial tenant is on that trial too, and its trial ends with the earliest\ntrial above it."
+          },
+          "trial_ends_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the trial ends: an ISO 8601 timestamp in UTC (offset `+00:00`). Null for a customer.",
+            "format": "date-time"
+          },
+          "trial_days_remaining": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Whole days left in the trial, rounded up, so a trial with hours left shows `1`. `0` once it has expired; null for a customer.",
+            "format": "int32"
+          },
+          "created_by_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who created the tenant through **Provision a tenant**: their first and last name, their email\nwhen no name is set, or the API key's display name. Null for tenants not created that way, such\nas migrated tenants, or when that user no longer exists."
+          },
           "created_at": {
             "type": "string",
             "description": "When the tenant was created: an ISO 8601 timestamp in UTC (offset `+00:00`), for example `2026-09-16T15:06:58.10164+00:00`.",
@@ -1867,6 +2504,10 @@
           "assigned_technician_email": "sam.taylor@msp.example",
           "provisioning_status": "deployed",
           "instance_path": "Fabrikam MSP/Contoso Ltd",
+          "trial_status": "trial",
+          "trial_ends_at": "2026-10-07T15:06:58.10164+00:00",
+          "trial_days_remaining": 9,
+          "created_by_name": "Mark Smith",
           "created_at": "2026-09-16T15:06:58.10164+00:00",
           "updated_at": "2026-09-20T14:05:12.482301+00:00"
         }
@@ -1964,7 +2605,17 @@
           },
           "role": {
             "type": "string",
-            "description": "The user's role: a `key` from **List assignable user roles** (`GET /v1/msp/admin/user-roles`).\nAdmin roles can make changes; reader roles can only view. Any other value returns 400 with\n`role: [\"unsupported\"]`."
+            "description": "The user's role. A `key` from **List assignable user roles** (`GET /v1/msp/admin/user-roles`). Readers view,\nauditors also export, operators also make changes, administrators also manage users and settings.\nMSP roles are given only on a tenant that can have tenants beneath it: otherwise 400\n`msp_role_needs_child_tenants`. Any other value returns 400 with `role: [\"unsupported\"]`."
+          },
+          "modules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The product modules the user can use: `[\"*\"]` for every module, present and future, or a list\nof `vulnerabilities`, `m365`, `dspm`, `vciso`. An empty or unknown list returns 400 with\n`modules: [\"invalid\"]`; a module you do not administer returns 403 `module_unauthorized`. Omitted gives the new user the modules you administer."
           }
         },
         "description": "Creates a user with access to one tenant. The user can sign in straight away with the\npassword you set; no invitation email is sent. Validation failures return 400 with the field\nnames as keys, for example `{\"email\": [\"invalid\"]}`.",
@@ -1974,7 +2625,10 @@
           "last_name": "Doe",
           "email": "jane.doe@contoso.example",
           "password": "…",
-          "role": "tenant-admin"
+          "role": "tenant-admin",
+          "modules": [
+            "*"
+          ]
         }
       },
       "MspAdminUserPageResponse": {
@@ -2047,7 +2701,8 @@
           "status",
           "last_login_at",
           "selected_mfa_method",
-          "enrolled_mfa_methods"
+          "enrolled_mfa_methods",
+          "modules"
         ],
         "type": "object",
         "properties": {
@@ -2093,7 +2748,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What the role allows: `pulse.login`, `pulse.read`, and `pulse.write` for admin roles."
+            "description": "What the role allows: `pulse.login`, `pulse.read`, and `pulse.write` for operator and administrator roles."
           },
           "status": {
             "type": "string",
@@ -2124,6 +2779,13 @@
               "$ref": "#/components/schemas/CanonicalMfaType"
             },
             "description": "The MFA methods the user has set up: `email`, `totp`, both, or none."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The product modules the user can use on this tenant: `[\"*\"]` for every module, present and future, or a list of `vulnerabilities`, `m365`, `dspm`, `vciso`."
           }
         },
         "description": "A user and their access to one tenant.",
@@ -2149,6 +2811,9 @@
           "enrolled_mfa_methods": [
             "email",
             "totp"
+          ],
+          "modules": [
+            "*"
           ]
         }
       },
@@ -2156,7 +2821,9 @@
         "required": [
           "key",
           "display_name",
-          "can_write"
+          "can_write",
+          "level",
+          "permissions"
         ],
         "type": "object",
         "properties": {
@@ -2170,7 +2837,18 @@
           },
           "can_write": {
             "type": "boolean",
-            "description": "True for admin roles, which can make changes; false for reader roles, which can only view."
+            "description": "True for operator and administrator roles, which can make changes; false for auditor and reader roles."
+          },
+          "level": {
+            "type": "string",
+            "description": "`msp` for roles that also cover the tenants beneath, given only on a tenant that can have tenants beneath it; `tenant` otherwise."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the role may do, each including the ones before it: `read`, `export`, `operate`, `administer`."
           }
         }
       },
@@ -2218,7 +2896,7 @@
               "null",
               "string"
             ],
-            "description": "The user's new role: a `key` from **List assignable user roles** (`GET /v1/msp/admin/user-roles`)."
+            "description": "The user's new role. A `key` from **List assignable user roles** (`GET /v1/msp/admin/user-roles`). Readers view,\nauditors also export, operators also make changes, administrators also manage users and settings.\nMSP roles are given only on a tenant that can have tenants beneath it: otherwise 400\n`msp_role_needs_child_tenants`. Any other value returns 400 with `role: [\"unsupported\"]`."
           },
           "enabled": {
             "type": [
@@ -2226,6 +2904,16 @@
               "boolean"
             ],
             "description": "`false` disables the user so they can no longer sign in; `true` lets a disabled user sign in\nagain. Disabling or demoting a tenant's last administrator returns 409 `last_admin_required`."
+          },
+          "modules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The product modules the user can use: `[\"*\"]` for every module, present and future, or a list\nof `vulnerabilities`, `m365`, `dspm`, `vciso`. An empty or unknown list returns 400 with\n`modules: [\"invalid\"]`; a module you do not administer returns 403 `module_unauthorized`. Omitted keeps the user's modules. You change only the modules you administer: the user\nkeeps any other module they hold, so an empty list removes yours. A change that would\nleave the user no module returns 400 `modules_required`."
           }
         },
         "description": "Send only the fields you want to change; omitted or null fields keep their current value.\nThe change applies to the user's first access grant (the one **Get a user** returns)."
@@ -2547,7 +3235,15 @@
               "null",
               "boolean"
             ],
-            "description": "Send `false` to end a trial and make the tenant a full tenant; it has no effect on a tenant\nthat is not a trial. A tenant cannot be turned back into a trial: `true` returns 400 with\n`trial: [\"one_way\"]`."
+            "description": "Send `false` to end the tenant's own trial and make it a customer; it has no effect on a\ntenant that is not a trial, nor on one that is only on the trial of a tenant above it. A\ntenant cannot be turned back into a trial: `true` returns 400 with `trial: [\"one_way\"]`."
+          },
+          "trial_ends_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Moves the end of the tenant's own trial, to extend it or to end it early: an ISO 8601\ntimestamp. The tenant's `trial_ends_at` in the response stays at the earlier end of any trial\nabove it; `own_trial_ends_at` shows the value saved here.\n\nOnce a trial has expired, its users and API keys can no longer sign in and get 403\n`trial_expired`. A time already past ends the trial at once and signs out everyone already\nsigned in to it. A trial that runs out on its own stops new sign-ins, but tokens already\nissued keep working until they expire, at most an hour later.\n\nOn a tenant without a trial of its own it returns 400 with `trial_ends_at: [\"not_trial\"]`;\ntogether with `trial` `false`, `trial_ends_at: [\"conflicts_with_trial\"]`; more than\n365 days ahead, `trial_ends_at: [\"out_of_range\"]`.",
+            "format": "date-time"
           }
         },
         "description": "Send only the fields you want to change. A field that is omitted or null keeps its current\nvalue, so fields cannot be cleared this way; the one exception is `short_name`, which an\nempty string removes. The tenant type and the assigned technician cannot be removed here.\n\nValidation failures return 400 with the field name as the key, for example\n`{\"country_id\": [\"unsupported\"]}`. Only the first failure is reported.",
@@ -2589,6 +3285,11 @@
           "display_currency_code",
           "provisioning_status",
           "trial",
+          "trial_status",
+          "trial_ends_at",
+          "trial_days_remaining",
+          "own_trial_ends_at",
+          "created_by_name",
           "created_at",
           "updated_at"
         ],
@@ -2793,7 +3494,44 @@
           },
           "trial": {
             "type": "boolean",
-            "description": "True when the tenant is a 21-day trial tenant."
+            "description": "True when the tenant's own trial is running or has expired: the one **Update a tenant's\ndetails** ends or moves. A tenant on the trial of a tenant above it has this `false`;\nread `trial_status` for whether it is on trial."
+          },
+          "trial_status": {
+            "type": "string",
+            "description": "Whether the tenant is a paying customer or on trial: `customer` | `trial` | `trial_expired`.\nA tenant beneath a trial tenant is on that trial too, and its trial ends with the earliest\ntrial above it."
+          },
+          "trial_ends_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the trial ends: an ISO 8601 timestamp in UTC (offset `+00:00`). Null for a customer.",
+            "format": "date-time"
+          },
+          "trial_days_remaining": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Whole days left in the trial, rounded up, so a trial with hours left shows `1`. `0` once it has expired; null for a customer.",
+            "format": "int32"
+          },
+          "own_trial_ends_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the tenant's own trial ends: the value **Update a tenant's details** sets with\n`trial_ends_at`. Null when it has no trial of its own. `trial_ends_at` can be earlier, when a\ntrial above it ends first.",
+            "format": "date-time"
+          },
+          "created_by_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who created the tenant through **Provision a tenant**: their first and last name, their email\nwhen no name is set, or the API key's display name. Null for tenants not created that way, such\nas migrated tenants, or when that user no longer exists."
           },
           "created_at": {
             "type": "string",
@@ -2837,6 +3575,11 @@
           "display_currency_code": "USD",
           "provisioning_status": "deployed",
           "trial": false,
+          "trial_status": "customer",
+          "trial_ends_at": null,
+          "trial_days_remaining": null,
+          "own_trial_ends_at": null,
+          "created_by_name": "Mark Smith",
           "created_at": "2026-09-16T15:06:58.10164+00:00",
           "updated_at": "2026-09-20T14:05:12.482301+00:00"
         }
@@ -2875,7 +3618,7 @@
           },
           "require_sso": {
             "type": "boolean",
-            "description": "When `true`, users must sign in with the tenant's single sign-on. Defaults to `false`.\nTurning it on returns 409 `require_sso_needs_sso_session` unless you are signed in to this\ntenant with SSO yourself, so you cannot lock yourself out.",
+            "description": "When `true`, users must sign in with the tenant's single sign-on. Defaults to `false`.\nTurning it on returns 409 `require_sso_needs_break_glass` until at least one user is a\nbreak-glass account for this tenant, and 409 `require_sso_needs_sso_session` unless you are\nsigned in to this tenant with SSO yourself, so you cannot lock yourself out.",
             "default": false
           }
         },
@@ -2948,7 +3691,7 @@
         "properties": {
           "parent_tenant_id": {
             "type": "string",
-            "description": "The tenant the new tenant is created under. It must be your own tenant or one of its\ndescendants; any other tenant returns 401. Use `tenant_id` from **List tenants**\n(`GET /v1/msp/admin/tenants`).",
+            "description": "The tenant the new tenant is created under. It must be your own tenant or one of its\ndescendants; any other tenant returns 403 `tenant_outside_scope`. Use `tenant_id` from **List tenants**\n(`GET /v1/msp/admin/tenants`).",
             "format": "uuid"
           },
           "name": {
@@ -3062,7 +3805,17 @@
           },
           "trial": {
             "type": "boolean",
-            "description": "When `true`, creates a 21-day trial tenant."
+            "description": "When `true`, creates a trial tenant that ends after `trial_days`. Every tenant later created\nbeneath a trial tenant is on the same trial."
+          },
+          "trial_days": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "How many days the trial lasts, `1`–`365`. Defaults to `14` unless the\ndeployment sets another length. Only with `trial` `true`: otherwise it returns 400 with\n`trial_days: [\"requires_trial\"]`, and a value out of range returns 400 with\n`trial_days: [\"out_of_range\"]`.",
+            "format": "int32"
           },
           "tenant_type_id": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -3107,6 +3860,7 @@
           "employee_count": 250,
           "assigned_technician_user_id": null,
           "trial": true,
+          "trial_days": 14,
           "tenant_type_id": 3,
           "support_enabled": true,
           "idempotency_key": "3f1b2c9e-4a55-4f3a-8b2d-9c7e51a04d11"
@@ -3175,6 +3929,111 @@
           "tenant_host": "cc4a1b2c.cyrisma.com",
           "registration_key": "9F2C4A7B1E3D5C6A8B0F2E4D6C8A0B1C",
           "orchestrator_wake_succeeded": null
+        }
+      },
+      "UsageReportCredits": {
+        "required": [
+          "used"
+        ],
+        "type": "object",
+        "properties": {
+          "used": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "UsageReportDay": {
+        "required": [
+          "date",
+          "peak_seats"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "peak_seats": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "UsageReportLicense": {
+        "required": [
+          "product",
+          "tier",
+          "max_seats",
+          "days"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "max_seats": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageReportDay"
+            }
+          }
+        }
+      },
+      "UsageReportResponse": {
+        "required": [
+          "tenant_id",
+          "month",
+          "first_day",
+          "last_day",
+          "licenses",
+          "ai_credits"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date"
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageReportLicense"
+            }
+          },
+          "ai_credits": {
+            "$ref": "#/components/schemas/UsageReportCredits"
+          }
         }
       }
     },

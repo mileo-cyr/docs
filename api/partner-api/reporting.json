@@ -36,6 +36,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The vulnerability snapshot for the covered tenants.",
             "content": {
@@ -60,7 +70,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -88,7 +98,7 @@
           "Reporting"
         ],
         "summary": "List vulnerability events for authorized partner tenants.",
-        "description": "This endpoint returns a cursor-paginated list of live vulnerability detection events across\nthe authorized partner's tenant scope, within a bounded time window.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `from` / `to` (optional, ISO-8601 timestamps) bound the detection window; defaults to the\n  last 24 hours. `from` must not be later than `to`.\n- `source_type`, `severity`, `root_cause_type`, and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a cursor-paginated list of live vulnerability detection events across\nthe authorized partner's tenant scope, within a bounded time window.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `from` / `to` (optional, ISO-8601 timestamps) bound the detection window; defaults to the\n  last 24 hours. `from` must not be later than `to`.\n- `source_type`, `severity`, `root_cause_type`, `root_cause_origin` (`embedded` or `native`), and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n- `expand=evidence` adds `evidence` to each event: its finding's test evidence, the software the\n  test matched with its version and install location, every affected copy, the product the\n  advisory names and the versions that fix it. An event whose finding has no evidence gets an\n  empty list. The expansion reads each tenant's own database, so ask for it only when the detail\n  is needed; when a tenant's evidence cannot be read the request returns 503.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerVulnerabilityEventsV1",
         "parameters": [
           {
@@ -142,9 +152,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expand",
+            "in": "query",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of detection events, newest first.",
             "content": {
@@ -169,7 +197,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -197,7 +225,7 @@
           "Reporting"
         ],
         "summary": "List CVEs for authorized partner tenants.",
-        "description": "This endpoint returns a cursor-paginated list of CVEs observed across the authorized\npartner's tenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a cursor-paginated list of CVEs observed across the authorized\npartner's tenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, `root_cause_origin` (`embedded` or `native`), and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerCvesV1",
         "parameters": [
           {
@@ -255,7 +283,15 @@
           {
             "name": "root_cause_type",
             "in": "query",
-            "description": "Filter by root-cause type. Comma-separated; any of: product, package, library, os, service, configuration, software, unknown.",
+            "description": "Filter by root-cause type. Comma-separated; any of the stored types product, package, library, os (every operating system), service, configuration, software, unknown; an operating system by platform: windows (Windows Server included), macos, linux, chromeos; or third_party (every root cause that is none of those four platforms).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "root_cause_origin",
+            "in": "query",
+            "description": "Filter by the origin of the finding's affected copies. Comma-separated; any of: embedded (a library the agent found inside an application), native (the affected software itself, and every finding without an embedded copy). A finding with both kinds of copies matches either, and in the drawers its affected copies are cut to the kind asked for. Combined with root_cause_type, both must match.",
             "schema": {
               "type": "string"
             }
@@ -271,7 +307,7 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) narrows the list to assets with at least one open finding and attaches their CVEs. Expansions cost extra reads, so ask for them only when needed.",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
             "schema": {
               "type": "string"
             }
@@ -286,6 +322,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of CVEs. With `expand=tenants` each row also carries a per-tenant breakdown.",
             "content": {
@@ -310,7 +356,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -361,13 +407,23 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) narrows the list to assets with at least one open finding and attaches their CVEs. Expansions cost extra reads, so ask for them only when needed.",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The CVE across the covered tenants. `cve` is null when none of them is affected.",
             "content": {
@@ -392,7 +448,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -420,7 +476,7 @@
           "Reporting"
         ],
         "summary": "List assets affected by a CVE for authorized partner tenants.",
-        "description": "This endpoint returns a cursor-paginated list of assets affected by a specific CVE, scoped\nto the authorized partner's tenants.\n\n**Notes:**\n- `cveId` is the CVE identifier (e.g. `CVE-2024-12345`).\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a cursor-paginated list of assets affected by a specific CVE, scoped\nto the authorized partner's tenants.\n\n**Notes:**\n- `cveId` is the CVE identifier (e.g. `CVE-2024-12345`).\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n- `expand=evidence` adds `evidence` to each asset: one entry per finding of this CVE on the\n  asset, as on `/vulnerabilities/events`.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerCveAssetsV1",
         "parameters": [
           {
@@ -455,9 +511,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expand",
+            "in": "query",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of the assets the CVE affects.",
             "content": {
@@ -482,7 +556,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -510,7 +584,7 @@
           "Reporting"
         ],
         "summary": "List vulnerability root causes for authorized partner tenants.",
-        "description": "This endpoint returns a cursor-paginated list of vulnerability root causes observed across\nthe authorized partner's tenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a cursor-paginated list of vulnerability root causes observed across\nthe authorized partner's tenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, `root_cause_origin` (`embedded` or `native`), and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerRootCausesV1",
         "parameters": [
           {
@@ -568,7 +642,15 @@
           {
             "name": "root_cause_type",
             "in": "query",
-            "description": "Filter by root-cause type. Comma-separated; any of: product, package, library, os, service, configuration, software, unknown.",
+            "description": "Filter by root-cause type. Comma-separated; any of the stored types product, package, library, os (every operating system), service, configuration, software, unknown; an operating system by platform: windows (Windows Server included), macos, linux, chromeos; or third_party (every root cause that is none of those four platforms).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "root_cause_origin",
+            "in": "query",
+            "description": "Filter by the origin of the finding's affected copies. Comma-separated; any of: embedded (a library the agent found inside an application), native (the affected software itself, and every finding without an embedded copy). A finding with both kinds of copies matches either, and in the drawers its affected copies are cut to the kind asked for. Combined with root_cause_type, both must match.",
             "schema": {
               "type": "string"
             }
@@ -584,7 +666,7 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) narrows the list to assets with at least one open finding and attaches their CVEs. Expansions cost extra reads, so ask for them only when needed.",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
             "schema": {
               "type": "string"
             }
@@ -599,6 +681,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of root causes. With `expand=tenants` each row also carries a per-tenant breakdown.",
             "content": {
@@ -623,7 +715,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -674,13 +766,23 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) narrows the list to assets with at least one open finding and attaches their CVEs. Expansions cost extra reads, so ask for them only when needed.",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The root cause across the covered tenants. `root_cause` is null when none of them is affected.",
             "content": {
@@ -705,7 +807,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -771,6 +873,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of the assets the root cause affects.",
             "content": {
@@ -795,7 +907,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -823,7 +935,7 @@
           "Reporting"
         ],
         "summary": "List assets for authorized partner tenants.",
-        "description": "This endpoint returns a cursor-paginated list of assets across the authorized partner's\ntenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a cursor-paginated list of assets across the authorized partner's\ntenant scope.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts results to specific tenants.\n- `source_type`, `severity`, `root_cause_type`, `root_cause_origin` (`embedded` or `native`), and `patchability` filter the result set.\n- `page_size` (optional, default 100, max 500) controls page size.\n- `cursor` (optional) resumes from a previous page using the `next_cursor` value returned in\n  the response.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerAssetsV1",
         "parameters": [
           {
@@ -865,7 +977,7 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) narrows the list to assets with at least one open finding and attaches their CVEs. Expansions cost extra reads, so ask for them only when needed.",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
             "schema": {
               "type": "string"
             }
@@ -880,8 +992,18 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
-            "description": "One page of assets. With `expand=cves` the list is narrowed to assets with an open finding and each row carries its CVEs.",
+            "description": "One page of assets, ordered by tenant id and then asset id, so an asset that checks in while you page is still listed exactly once. With `expand=cves` each row also carries its CVEs; the assets, their order and the cursors are the same as without it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -904,7 +1026,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -958,6 +1080,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One daily series per covered tenant.",
             "content": {
@@ -982,7 +1114,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1063,6 +1195,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The rollup rows for each covered tenant.",
             "content": {
@@ -1087,7 +1229,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1128,6 +1270,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The current grades for each covered tenant.",
             "content": {
@@ -1152,7 +1304,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1193,6 +1345,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One row per covered tenant.",
             "content": {
@@ -1217,7 +1379,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1286,6 +1448,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "One page of assets with their secure-baseline posture, lowest score first.",
             "content": {
@@ -1310,7 +1482,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1381,6 +1553,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The usage history for the covered tenants.",
             "content": {
@@ -1405,7 +1587,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1433,7 +1615,7 @@
           "Reporting"
         ],
         "summary": "Export vulnerability events for authorized partner tenants.",
-        "description": "This endpoint returns a single-page export of live vulnerability detection events, within a\nbounded time window, for the authorized partner's tenant scope. The response is returned\nwith a `Content-Disposition: attachment` header naming a timestamped export file.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts the export to specific tenants.\n- `from` / `to` (optional, ISO-8601 timestamps) bound the detection window; defaults to the\n  last 24 hours. `from` must not be later than `to`.\n- `source_type`, `severity`, `root_cause_type`, and `patchability` filter the result set.\n- `format` (optional, default `json`) selects the export format; only `json` is currently\n  supported; any other value returns 400.\n- The export is capped at the maximum page size (500 events) and is not cursor-paginated.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "This endpoint returns a single-page export of live vulnerability detection events, within a\nbounded time window, for the authorized partner's tenant scope. The response is returned\nwith a `Content-Disposition: attachment` header naming a timestamped export file.\n\n**Notes:**\n- `tenant_ids` (optional, comma-separated) restricts the export to specific tenants.\n- `from` / `to` (optional, ISO-8601 timestamps) bound the detection window; defaults to the\n  last 24 hours. `from` must not be later than `to`.\n- `source_type`, `severity`, `root_cause_type`, `root_cause_origin` (`embedded` or `native`), and `patchability` filter the result set.\n- `format` (optional, default `json`) selects the export format; only `json` is currently\n  supported; any other value returns 400.\n- `expand=evidence` adds `evidence` to each event, as on `/vulnerabilities/events`.\n- The export is capped at the maximum page size (500 events) and is not cursor-paginated.\n\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ExportPartnerVulnerabilityEventsV1",
         "parameters": [
           {
@@ -1470,9 +1652,27 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "expand",
+            "in": "query",
+            "description": "Comma-separated optional expansions. `tenants` adds a per-tenant breakdown to each row; `cves` (on /assets) attaches each asset's CVEs without changing which assets are listed; an asset with none has an empty `cves`; `evidence` (on the vulnerability events, their export and a CVE's assets) attaches each finding's test evidence. Expansions cost extra reads, so ask for them only when needed.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "A page of detection events, sent as an attachment named `pulse-vulnerability-events-<timestamp>.json`.",
             "content": {
@@ -1497,7 +1697,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1525,9 +1725,19 @@
           "Reporting"
         ],
         "summary": "List the tenants in the authorized partner scope.",
-        "description": "Returns every tenant the calling machine client is authorized for, as a flat list\nordered by position in the hierarchy.\n\n**Notes:**\n- `parent_tenant_id` and `depth` describe each tenant's place in the hierarchy;\n  the roots of the caller's scope have a `parent_tenant_id` outside it.\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
+        "description": "Returns every tenant the calling machine client is authorized for, as a flat list\nordered by position in the hierarchy.\n\n**Notes:**\n- `parent_tenant_id` and `depth` describe each tenant's place in the hierarchy;\n  the roots of the caller's scope have a `parent_tenant_id` outside it.\n- Called on the host of a tenant beneath the key's own tenant, the list is that\n  tenant and the tenants beneath it.\n\nRequired headers:\n\n- `Authorization: Bearer {token}` (requires the `pulse.read` scope)",
         "operationId": "ListPartnerTenantsV1",
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "Every tenant the caller is authorized for.",
             "content": {
@@ -1549,7 +1759,7 @@
             }
           },
           "403": {
-            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`.",
+            "description": "The token is not allowed to read this: it is not a machine-client token (`machine_client_subject_required`), lacks the `pulse.read` scope (`missing_required_scope`), is outdated (`stale_token_version`), was issued before the API key was revoked or its access changed (`stale_user_version`: exchange the key again), or belongs to a disabled tenant. A tenant outside the caller's scope in `tenant_ids` returns `tenant_out_of_scope`, and a call on the host of a tenant outside it returns `tenant_host_out_of_scope`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1592,6 +1802,16 @@
           }
         ],
         "responses": {
+          "429": {
+            "description": "The calls of the caller's organization, all its API keys together, have used up their share of the API's time (`rate_limited`). Each call uses as much of the share as it took to answer, so large reads use it up sooner. Call again after the number of seconds in the `Retry-After` header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "The tenant and every tenant beneath it.",
             "content": {
@@ -1872,7 +2092,7 @@
               "integer",
               "string"
             ],
-            "description": "Findings fixed or retired that day.",
+            "description": "Findings fixed that day. Retired findings are not counted: nothing was remediated.",
             "format": "uint64"
           },
           "remediated_total_count": {
@@ -1947,9 +2167,64 @@
           "inactive",
           "retired",
           "superseded",
+          "uninstalled",
+          "deleted",
           "unknown"
         ],
-        "description": "Where an endpoint is in its life: `active`, `inactive`, `retired`, or `superseded` (a reinstall's leftover identity, retired automatically and never reactivated). `unknown` when it is not recorded."
+        "description": "Where an endpoint is in its life: `active`, `inactive`, `retired`, or `superseded` (a reinstall's leftover identity, retired automatically and restored automatically only if it turns out to be the machine's running install). `unknown` when it is not recorded."
+      },
+      "FindingExportCopy": {
+        "required": [
+          "folder",
+          "version",
+          "application",
+          "user",
+          "embedded",
+          "fixed_version"
+        ],
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The folder the copy sits in."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The copy's version."
+          },
+          "application": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The application the copy ships in, with its version. Null for a copy that is the software itself."
+          },
+          "user": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The user whose profile the copy sits in. Null for a machine-wide copy."
+          },
+          "embedded": {
+            "type": "boolean",
+            "description": "True for a library found inside an application."
+          },
+          "fixed_version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version that fixes this copy, when the copies need different fixes."
+          }
+        },
+        "description": "An affected copy: where it sits, its version, and the application it ships in."
       },
       "GlobalAffectedAssetRow": {
         "required": [
@@ -2186,6 +2461,33 @@
               "string"
             ],
             "description": "`online` when the agent checked in within the agent online window, `offline` when it did not, null for a scan-only asset with no agent."
+          },
+          "inactive_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Set when the asset's agent has not checked in for 14 days. Its findings still count, as last reported; this is its last check-in, or when it was first seen if it never checked in. Null for an active asset.",
+            "format": "date-time"
+          },
+          "evidence": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerFindingEvidence"
+            },
+            "description": "With `expand=evidence` only: one entry per finding of the CVE on this asset, or an empty list when none has evidence."
+          },
+          "root_cause_paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "description": "An asset affected by a CVE or root cause, with that finding's details on it."
@@ -2336,7 +2638,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings on the asset.",
+            "description": "Open vulnerabilities on the asset: each CVE once, however many products carry it, and each finding without a CVE, such as a web application alert, once.",
             "format": "uint64"
           },
           "open_critical_count": {
@@ -2345,7 +2647,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings rated `critical`.",
+            "description": "Of `open_finding_count`, those rated `critical`.",
             "format": "uint64"
           },
           "open_high_count": {
@@ -2354,7 +2656,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings rated `high`.",
+            "description": "Of `open_finding_count`, those rated `high`.",
             "format": "uint64"
           },
           "open_medium_count": {
@@ -2363,7 +2665,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings rated `medium`.",
+            "description": "Of `open_finding_count`, those rated `medium`.",
             "format": "uint64"
           },
           "open_low_count": {
@@ -2372,7 +2674,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings rated `low`.",
+            "description": "Of `open_finding_count`, those rated `low`.",
             "format": "uint64"
           },
           "open_info_count": {
@@ -2381,7 +2683,7 @@
               "integer",
               "string"
             ],
-            "description": "Open findings rated `info`.",
+            "description": "Of `open_finding_count`, those rated `info`.",
             "format": "uint64"
           },
           "highest_cvr_score": {
@@ -2399,7 +2701,7 @@
               "null",
               "string"
             ],
-            "description": "The asset's posture grade, from `A+` to `F`. Null means ungraded (no inventory yet, or nothing has evaluated it recently), which is not the same as `A+`. Do not derive a letter from the severity counts."
+            "description": "The asset's posture grade, from `A+` to `F`. Null means ungraded (no inventory yet, nothing has evaluated it recently, or Windows never reported its build revision, so the operating system is not assessed), which is not the same as `A+`. Do not derive a letter from the severity counts."
           },
           "password_manager_status": {
             "type": [
@@ -2551,6 +2853,27 @@
               "type": "string"
             },
             "description": "Endpoints only: the remote monitoring and management (RMM) products recognized from the installed software and services. Null when none is recognized."
+          },
+          "telemetry_health": {
+            "enum": [
+              "ok",
+              "degraded",
+              "os_build_unknown",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Endpoints only: `ok`, `degraded` when the agent repeatedly fails to read the whole machine, or `os_build_unknown` when Windows never reported its build revision, so the operating system is not assessed while the applications are."
+          },
+          "inactive_since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Set while the machine has been silent for over 14 days, its findings still counted as its last known state: its last check-in, else when it was first seen. The CVE and root-cause asset lists give the same date.",
+            "format": "date-time"
           },
           "os_eol": {
             "type": [
@@ -2910,14 +3233,22 @@
           },
           "kev": {
             "type": "boolean",
-            "description": "True when the CVE is on a known-exploited-vulnerabilities list."
+            "description": "True when the CVE is in CISA's Known Exploited Vulnerabilities catalog. VulnCheck's KEV list is reported in `exploit_sources`, as `VulnCheck KEV`, and not here."
           },
           "exploitability_label": {
+            "enum": [
+              "known_exploited",
+              "public_exploit",
+              "high",
+              "elevated",
+              "unknown",
+              null
+            ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The evaluator's exploitability verdict. It is not the same claim as `kev`: it also reads exploit evidence from other published sources."
+            "description": "How exploitable the CVE is: known_exploited when CISA's or VulnCheck's KEV list names it, public_exploit when other exploit evidence is published, otherwise high, elevated or unknown by its EPSS probability."
           },
           "impact": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
@@ -3035,7 +3366,7 @@
           },
           "detected_while_offline": {
             "type": "boolean",
-            "description": "True when at least one affected agent asset had the CVE inferred by a recompute while it was offline.",
+            "description": "True when at least one affected agent asset had the CVE first detected while it was offline and has not checked in since.",
             "default": false
           },
           "title": {
@@ -3043,7 +3374,7 @@
               "null",
               "string"
             ],
-            "description": "The CVE's short title, where the catalogue has one."
+            "description": "The CVE's title, or null when it has none; `description` carries its description."
           },
           "exploit_sources": {
             "type": [
@@ -3053,7 +3384,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The sources of exploit evidence, by label: KEV, EDB, Metasploit, Nuclei or PoC."
+            "description": "The sources of exploit evidence, by label: KEV (CISA's catalog), VulnCheck KEV, EDB, Metasploit, Nuclei or PoC."
           }
         },
         "description": "A CVE with its impact across the authorized tenants. Name samples are bounded; the counts stay authoritative."
@@ -3166,11 +3497,19 @@
             "format": "double"
           },
           "exploitability_label": {
+            "enum": [
+              "known_exploited",
+              "public_exploit",
+              "high",
+              "elevated",
+              "unknown",
+              null
+            ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The evaluator's exploitability verdict."
+            "description": "How exploitable the finding's CVE is, in the values a CVE row uses."
           },
           "root_cause_key": {
             "type": [
@@ -3242,7 +3581,7 @@
           },
           "detected_while_offline": {
             "type": "boolean",
-            "description": "True when the event fired on an agent asset more than an hour after its last check-in: a detection inferred while the asset was offline, not one observed while the agent was reporting.",
+            "description": "True when the event's finding was first detected on an agent asset more than an hour after its last check-in, and the asset has not checked in since: a detection inferred while the asset was offline, not one observed while the agent was reporting.",
             "default": false
           },
           "exploit_sources": {
@@ -3254,6 +3593,16 @@
               "type": "string"
             },
             "description": "The sources of exploit evidence, by label."
+          },
+          "evidence": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerFindingEvidence"
+            },
+            "description": "With `expand=evidence` only: the test evidence of the event's finding, one entry, or an empty list when it has none."
           }
         },
         "description": "One live vulnerability detection event on an asset."
@@ -3270,6 +3619,72 @@
           "unknown"
         ],
         "description": "What happened to a finding: `opened`, `evidence_changed`, `fixed`, `reopened`, `suppressed`, `remediated`, or `retired`. `retired` means the rule was withdrawn while the software stayed installed at the same version: nothing was remediated."
+      },
+      "GlobalPackageCandidate": {
+        "required": [
+          "package_manager",
+          "package_id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "package_manager": {
+            "type": "string",
+            "description": "The package manager the package belongs to, for example `winget`."
+          },
+          "package_id": {
+            "type": "string",
+            "description": "The package's identifier in that package manager."
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The package's name, when known."
+          }
+        },
+        "description": "A package that matches the installation as well as another one does."
+      },
+      "GlobalPatchabilityReason": {
+        "enum": [
+          "verified_package_target_outside_affected_ranges",
+          "verified_os_update_target",
+          "configuration_remediation",
+          "authored_configuration_remediation",
+          "source_fixed_boundary_with_os_update",
+          "source_fixed_boundary_with_package_source",
+          "source_fixed_boundary_unknown",
+          "package_target_unavailable",
+          "package_target_still_affected",
+          "package_target_version_unverified",
+          "package_target_not_newer_than_installed",
+          "package_target_unmatched",
+          "package_target_ambiguous",
+          "package_target_identity_missing",
+          "package_target_version_missing",
+          "package_target_platform_missing",
+          "package_target_installed_identity_unavailable",
+          "package_target_installed_correlation_missing",
+          "package_target_platform_evidence_missing",
+          "package_target_architecture_evidence_missing",
+          "package_target_scope_evidence_missing",
+          "package_target_os_build_evidence_missing",
+          "package_target_platform_conflict",
+          "package_target_affected_platform_conflict",
+          "package_target_architecture_conflict",
+          "package_target_scope_conflict",
+          "package_target_minimum_os_build_not_met",
+          "package_target_maximum_os_build_exceeded",
+          "no_supported_patch_executor",
+          "agent_cannot_apply_config_fix",
+          "agent_cannot_patch_user_copy",
+          "bundled_application_update",
+          "bundled_application_is_newest",
+          "bundled_application_no_package",
+          "unknown"
+        ],
+        "description": "Why it is or is not patchable."
       },
       "GlobalPatchTarget": {
         "required": [
@@ -3400,9 +3815,71 @@
                 "$ref": "#/components/schemas/ConfigRemediation"
               }
             ]
+          },
+          "copies": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GlobalPatchTargetCopy"
+            },
+            "description": "A `winget` target's installations by user, each patched as its own job. Null when the asset holds one installation with no user."
+          },
+          "candidates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GlobalPackageCandidate"
+            },
+            "description": "When `reason` is `package_target_ambiguous`: the packages that match the installation equally, at most five."
+          },
+          "withheld_copies": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GlobalWithheldCopy"
+            },
+            "description": "The users' installations this target does not patch, and why."
           }
         },
         "description": "How to patch the finding on this asset. `kind` is `winget` (upgrade `package_id` to `target_version`), `windows_update` (install `kb_ids`) or `none` (neither can run it; `reason` says why)."
+      },
+      "GlobalPatchTargetCopy": {
+        "required": [
+          "owner",
+          "registration",
+          "installed_version"
+        ],
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The Windows security identifier (SID) of the user profile the installation sits in. Null for a machine-wide installation."
+          },
+          "registration": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How the installation registers itself, for example its uninstall key."
+          },
+          "installed_version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version installed."
+          }
+        },
+        "description": "One installation of the app a `winget` target patches."
       },
       "GlobalPortObservation": {
         "enum": [
@@ -3513,11 +3990,19 @@
             "format": "double"
           },
           "exploitability_label": {
+            "enum": [
+              "known_exploited",
+              "public_exploit",
+              "high",
+              "elevated",
+              "unknown",
+              null
+            ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The evaluator's exploitability verdict for its CVEs."
+            "description": "The strongest exploitability among its CVEs, in the values a CVE row uses."
           },
           "patch_available": {
             "type": [
@@ -3604,11 +4089,14 @@
             "description": "A bounded, sorted sample of affected tenant names, at most 25."
           },
           "patchability_reason": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Why it is or is not patchable."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GlobalPatchabilityReason"
+              }
+            ]
           },
           "online_asset_count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -3646,7 +4134,16 @@
             "items": {
               "type": "string"
             },
-            "description": "The sources of exploit evidence, by label: KEV, EDB, Metasploit, Nuclei or PoC."
+            "description": "The sources of exploit evidence, by label: KEV (CISA's catalog), VulnCheck KEV, EDB, Metasploit, Nuclei or PoC."
+          },
+          "package_candidates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GlobalPackageCandidate"
+            }
           }
         },
         "description": "A root cause with its impact across the authorized tenants: the product, package, library or setting that produces one or more CVEs, and which a single fix can clear."
@@ -3835,6 +4332,40 @@
         },
         "description": "One day of the findings lifecycle."
       },
+      "GlobalWithheldCopy": {
+        "required": [
+          "owner",
+          "owner_name",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The Windows security identifier (SID) of the user profile the installation sits in."
+          },
+          "owner_name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name of that user profile."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/GlobalWithheldCopyReason"
+          }
+        },
+        "description": "A user's installation that is not patched, and why."
+      },
+      "GlobalWithheldCopyReason": {
+        "enum": [
+          "agent_cannot_patch_user_copy"
+        ],
+        "description": "Why it is not patched: `agent_cannot_patch_user_copy` when the agent cannot yet patch one user's installation."
+      },
       "PartnerAssetsResponse": {
         "required": [
           "root_tenant_id",
@@ -3916,6 +4447,142 @@
           }
         },
         "description": "One CVE across the authorized tenants."
+      },
+      "PartnerFindingEvidence": {
+        "required": [
+          "finding_id",
+          "kind",
+          "name",
+          "version",
+          "publisher",
+          "ecosystem",
+          "platform",
+          "architecture",
+          "scope",
+          "package_manager",
+          "os_build",
+          "install_location",
+          "matched_product",
+          "fixed_versions",
+          "affected_copy_count",
+          "affected_copies"
+        ],
+        "type": "object",
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "description": "The finding's id. A CVE found by two tests on one asset is two findings."
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the test matched: `installed_software`, `operating_system`, or `network_service` for a service a network scan observed."
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The matched software's name."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version found on the asset."
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The matched software's publisher."
+          },
+          "ecosystem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The package ecosystem, for a package."
+          },
+          "platform": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The platform the software runs on."
+          },
+          "architecture": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The software's CPU architecture."
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whether the installation is per user or per machine."
+          },
+          "package_manager": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The package manager or source the software was found through. `embedded-native-library` is a library found inside an application."
+          },
+          "os_build": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The operating system build, for an operating-system finding."
+          },
+          "install_location": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The folder the matched copy is installed in."
+          },
+          "matched_product": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The product the advisory names, as the test matched it."
+          },
+          "fixed_versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The versions the advisory says fix the CVE. Empty when it names none."
+          },
+          "affected_copy_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "How many affected copies the test found, even past the ones listed.",
+            "format": "int32"
+          },
+          "affected_copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingExportCopy"
+            },
+            "description": "The affected copies, the matched one first, at most 50. A library bundled in several applications has a copy in each."
+          }
+        },
+        "description": "One finding's test evidence: the software the test matched and where it is installed, every affected copy, the product the advisory names and the versions that fix it."
       },
       "PartnerOverallDashboardResponse": {
         "required": [
@@ -4571,7 +5238,7 @@
           },
           "status": {
             "type": "string",
-            "description": "The tenant's state, for example `active`, `provisioning`, `suspended`, `disabled` or `deleted`."
+            "description": "The tenant's state, for example `active`, `provisioning`, `suspended`, `disabled` or `deleted`. A `deleted`\ntenant is listed and never read: every other endpoint leaves its data out, and a request that names only\ndeleted tenants answers with empty results."
           },
           "parent_tenant_id": {
             "type": [
