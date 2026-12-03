@@ -125,12 +125,11 @@ curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" \
 
 ## Rate limits
 
-All API keys of an organization share one allowance of time for the reporting endpoints. Each call
-uses as much of it as it took to answer, so large reads use it up sooner than small ones. Unused
-time builds up for bursts.
+All API keys within your organization (MSP) share one allowance for the reporting endpoints, capped at 60 seconds of API processing time.
 
-When the allowance is used up, calls return `429` with `rate_limited`. Call again after the number
-of seconds in the `Retry-After` header.
+- Usage: Each call consumes allowance equal to its duration, charged when it finishes. Concurrent calls are charged separately.
+- Recovery: Allowance replenishes continuously, at one second for every two seconds that pass, whether or not calls are running. Refilling from zero takes two minutes; a negative balance takes longer.
+- Limits: Requests are accepted while the balance is zero or positive. If completed calls push it below zero, new requests receive `429` `rate_limited` with a `Retry-After` estimate. Calls still running may extend that wait.
 
 ## Errors
 
